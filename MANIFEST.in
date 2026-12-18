@@ -1,0 +1,17 @@
+# sdist contents beyond the package itself
+include LICENSE README.md CHANGELOG.md CONTRIBUTING.md CODE_OF_CONDUCT.md RELEASING.md
+include pyproject.toml demo.py demo_features.py
+include axis3d/py.typed axis3d/rendering/runner.py
+recursive-include docs *.md *.py
+recursive-include examples *.py
+recursive-include tests *.py
+recursive-include tools *.py
+include assets/README.txt
+
+# never ship models, renders or caches
+prune assets
+include assets/README.txt
+prune renders
+prune examples/assets
+prune docs/_build
+global-exclude *.py[cod] __pycache__ *.glb *.gltf *.bin *.blend *.fbx *.obj *.mtl *.stl *.hdr *.exr *.mp4 *.log *.gif

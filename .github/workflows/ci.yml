@@ -1,0 +1,98 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    name: Lint, types, docs
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install --upgrade pip
+      - run: pip install -e ".[dev]"
+      - run: ruff check .
+      - run: mypy
+      - run: python tools/check_docstrings.py
+      - run: python tools/gen_api_docs.py --check
+
+  test:
+    name: Tests (${{ matrix.os }}, Python ${{ matrix.python }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+        python: ["3.10", "3.11", "3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - run: python -m pip install --upgrade pip
+      - run: pip install -e ".[dev]"
+      # Authoring-side suite: no Blender needed; the `blender` tests skip without AXIS_BLENDER.
+      - run: pytest --cov=axis3d --cov-report=term-missing --cov-fail-under=85
+      - name: CLI smoke test
+        run: |
+          axis version
+          python -m axis3d --version
+          python demo_features.py
+          python demo.py --dry-run
+
+  package:
+    name: Build and check distribution
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install --upgrade pip build twine
+      - run: python -m build
+      - run: twine check --strict dist/*
+      - name: Install the wheel in a clean venv and dry-run from outside the source tree
+        run: |
+          python -m venv /tmp/venv
+          /tmp/venv/bin/pip install dist/*.whl
+          cd /tmp
+          /tmp/venv/bin/axis version
+          /tmp/venv/bin/python -c "import axis3d, pathlib; from axis3d.rendering.bridge import RUNNER_PATH; assert RUNNER_PATH.is_file(); assert (pathlib.Path(axis3d.__file__).parent / 'py.typed').is_file()"
+          printf 'from axis3d import Scene, BObject, FadeIn\ndef build():\n    s = Scene(fps=10)\n    r = BObject("Rig", components=["A"])\n    s.add(r)\n    s.play(FadeIn(r))\n    return s\n' > shot.py
+          /tmp/venv/bin/axis render shot.py --dry-run
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist/
+
+  blender:
+    name: Render smoke test (Blender 4.2 LTS, Linux)
+    runs-on: ubuntu-latest
+    # Downloads ~350 MB; run on main and on demand only.
+    if: github.event_name != 'pull_request'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -e ".[dev]"
+      - name: Install Blender 4.2 LTS
+        run: |
+          sudo apt-get update && sudo apt-get install -y libxi6 libxxf86vm1 libxfixes3 libxrender1 libgl1 libegl1 libxkbcommon0 libsm6
+          curl -sSL https://download.blender.org/release/Blender4.2/blender-4.2.0-linux-x64.tar.xz | tar -xJ -C "$HOME"
+          echo "AXIS_BLENDER=$HOME/blender-4.2.0-linux-x64/blender" >> "$GITHUB_ENV"
+      - run: axis doctor
+      - run: pytest -m blender -v

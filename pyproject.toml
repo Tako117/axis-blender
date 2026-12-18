@@ -1,0 +1,137 @@
+[build-system]
+requires = ["setuptools>=77", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "axis-blender"
+dynamic = ["version"]
+description = "Manim-style declarative 3D animation for Blender: explode, x-ray and fly around models from plain Python."
+readme = "README.md"
+requires-python = ">=3.10"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Axis contributors" }]
+keywords = [
+    "blender", "3d", "animation", "manim", "rendering", "explainer",
+    "exploded-view", "visualization", "education", "bpy",
+]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "Intended Audience :: Education",
+    "Intended Audience :: Science/Research",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Multimedia :: Graphics :: 3D Rendering",
+    "Topic :: Multimedia :: Graphics :: 3D Modeling",
+    "Topic :: Multimedia :: Video",
+    "Typing :: Typed",
+]
+dependencies = ["imageio-ffmpeg>=0.4.9"]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=7.4",
+    "pytest-cov>=4.1",
+    "ruff>=0.5",
+    "mypy>=1.8",
+    "build>=1.0",
+    "twine>=5.0",
+]
+
+[project.urls]
+Homepage = "https://github.com/Tako117/axis-blender"
+Documentation = "https://github.com/Tako117/axis-blender/tree/main/docs"
+Source = "https://github.com/Tako117/axis-blender"
+Issues = "https://github.com/Tako117/axis-blender/issues"
+Changelog = "https://github.com/Tako117/axis-blender/blob/main/CHANGELOG.md"
+
+[project.scripts]
+axis = "axis3d.cli:main"
+
+[tool.setuptools.dynamic]
+version = { attr = "axis3d.__version__" }
+
+[tool.setuptools.packages.find]
+include = ["axis3d*"]
+
+[tool.setuptools.package-data]
+# runner.py is executed by Blender from the installed package; py.typed marks the typing
+axis3d = ["py.typed", "rendering/runner.py"]
+
+# --------------------------------------------------------------------------
+# pytest
+# --------------------------------------------------------------------------
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra --strict-markers"
+markers = [
+    "blender: needs a real Blender (runs only when AXIS_BLENDER is set)",
+]
+filterwarnings = ["error::DeprecationWarning:axis3d.*"]
+
+[tool.coverage.run]
+source = ["axis3d"]
+branch = true
+# runner.py executes inside Blender; it is covered by tests/blender/
+omit = ["axis3d/rendering/runner.py", "axis3d/__main__.py"]
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = false
+exclude_lines = [
+    "pragma: no cover",
+    "if TYPE_CHECKING:",
+    "if __name__ == .__main__.:",
+]
+
+# --------------------------------------------------------------------------
+# ruff
+# --------------------------------------------------------------------------
+[tool.ruff]
+line-length = 120
+target-version = "py310"
+extend-exclude = ["renders", "examples/assets", "build", "dist"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "B", "UP", "I", "SIM", "RUF"]
+ignore = [
+    "E501",    # long lines: formatter-free codebase, 120 is a guide
+    "UP007",   # keep Union[...] where it reads better in aliases
+    "RUF001", "RUF002", "RUF003",  # unicode punctuation in docs/strings is intentional
+    "SIM108",  # ternaries are not always clearer
+    "B905",    # zip(strict=) needs 3.10+ everywhere; fine either way
+    "RUF022",  # __all__ is grouped by topic, not alphabetized
+    "RUF005",  # [*a, b] vs a + [b]: either is fine
+    "RUF046",  # int(round(x)) is explicit on purpose
+]
+
+[tool.ruff.lint.per-file-ignores]
+"axis3d/rendering/runner.py" = ["B023", "SIM102", "SIM105"]
+"tests/**" = ["B011", "SIM117"]
+"tests/blender/**" = ["E402"]
+"examples/**" = ["E402"]
+"docs/*.py" = ["E402"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["axis3d"]
+
+# --------------------------------------------------------------------------
+# mypy
+# --------------------------------------------------------------------------
+[tool.mypy]
+python_version = "3.10"
+files = ["axis3d"]
+exclude = ["axis3d/rendering/runner\\.py$"]
+strict = true
+warn_unreachable = true
+pretty = true
+
+[[tool.mypy.overrides]]
+module = ["imageio_ffmpeg", "bpy", "bpy.*", "mathutils", "bpy_extras.*"]
+ignore_missing_imports = true
